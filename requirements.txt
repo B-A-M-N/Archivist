@@ -1,0 +1,10 @@
+chromadb
+beautifulsoup4
+requests
+ollama
+pydantic
+ddgs
+fastapi
+uvicorn
+rich
+fastembed
