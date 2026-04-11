@@ -1,54 +1,141 @@
 # Archivist
 
-A local-only, agentic deep research engine designed to rival high-end cloud research systems. Powered by FastEmbed, ChromaDB, and Ollama.
+A local-only, agentic deep research engine. Runs entirely on your machine — no cloud APIs, no data leaving your system.
 
-## Key Features
+Powered by FastEmbed, ChromaDB, and Ollama.
 
-- **Agentic Graph Architecture**: Moves beyond linear loops. Uses a dynamic state machine to manage research tasks, including section-by-section drafting and targeted gap-filling.
-- **Hunter-Seeker Protocol**: Actively detects information gaps during synthesis. If data is missing, the agent autonomously broadens its search strategy to find primary literature, review articles, and experimental benchmarks.
-- **Epistemic Integrity**:
-    - **Strict Domain Whitelisting**: "Ivory Tower" filtering ensures data is only ingested from academic (.edu, .gov, ArXiv) and high-fidelity technical sources.
-    - **Global Citation Registry**: Stable, traceable citation IDs ([S1], [S2]) persist across the entire report.
-    - **Context Pinning**: Prompts are hardened to prevent the LLM from using internal training data for metrics; it is restricted to verbatim evidence snippets.
-- **High-Performance Pipeline**:
-    - **FastEmbed**: 10x faster local vector generation and cross-encoder reranking.
-    - **PDF Support**: Integrated `pypdf` parsing for deep access to academic papers.
-    - **Aggressive Cleanup**: Advanced boilerplate stripping to maximize token density.
+---
 
-## Planned Features
+## What It Does
 
-- **Code-Aware Research**: Specialized agentic routines for technical codebase analysis.
-- **AST Integration**: Deep structural understanding of source code via Abstract Syntax Tree (AST) parsing to map logic flows and dependencies.
-- **Project Context Ingestion**: Ability to include local project files and internal documentation as primary evidence for code-related research tasks.
+Archivist doesn't just search and summarize. It conducts structured research investigations:
 
-## Architecture
+1. **Plans** a research outline with competing definitions and evidence hierarchies
+2. **Crawls** academic and technical sources (.edu, .gov, ArXiv) with PDF support
+3. **Synthesizes** section-by-section reports with tracked citations `[S1]`, `[S2]`, etc.
+4. **Critiques** its own output, detects information gaps, and recursively re-searches until satisfied
 
-- **Loop (The Brain)**: Manages `ResearchState`, coordinates section cycles, and handles the Hunter-Seeker recovery.
-- **Planner (The Architect)**: Generates research outlines and anchors search queries to the core subject to prevent context drift.
-- **Crawler (The Scouter)**: Browser-mimicking fetcher with PDF support and academic whitelisting.
-- **Synthesis (The Writer)**: Modular, section-based synthesis using a Scholarly Archivist persona for dense, list-free prose.
-- **Critic (The Auditor)**: Performs brutal gap analysis, triggering recursive patching cycles for missing technical data.
+Think of it as a research assistant that writes dense, citation-backed reports — not blog posts.
 
-## Setup
+---
 
-1. **Install Dependencies:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+## Prerequisites
 
-2. **Ollama Configuration:**
-   Ensure the following model is available:
-   - `rnj-1:8b-cloud` (for reasoning and synthesis)
+- **Python 3.10+**
+- **Ollama** running locally with:
+  - `rnj-1:8b-cloud` — reasoning and synthesis (configured in `core/config.py`)
+  - `nomic-embed-text` — embedding generation
+
+```bash
+ollama pull rnj-1:8b-cloud
+ollama pull nomic-embed-text
+```
+
+---
+
+## Installation
+
+```bash
+git clone https://github.com/B-A-M-N/Archivist.git
+cd Archivist
+pip install -r requirements.txt
+```
+
+---
 
 ## Usage
 
-Run the primary research terminal:
+### CLI Mode
 
 ```bash
 python3 main.py
 ```
 
-Enter your research objective (e.g., "Develop a rigorous understanding of Quantum Mechanics") and type `END` on a new line to initiate the protocol.
+Enter your research objective, then type `END` on a new line to start:
+
+```
+> Provide a rigorous technical analysis of RISC-V vector extensions
+> END
+```
+
+The agent will display its plan, then work through each section — searching, synthesizing, and self-critiquing until the report is complete.
+
+### API Mode
+
+Archivist includes a FastAPI server for programmatic access:
+
+```bash
+uvicorn server:app --host 127.0.0.1 --port 8000
+```
+
+```bash
+curl -X POST http://127.0.0.1:8000/research \
+  -H "Content-Type: application/json" \
+  -d '{"question": "Explain zero-knowledge proofs", "max_iterations": 3}'
+```
 
 ---
-*Note: This system runs entirely locally. No data leaves your machine.*
+
+## Architecture
+
+```
+main.py → ui/cli.py → core/loop.py
+                            │
+              ┌─────────────┼─────────────┐
+              ▼             ▼             ▼
+        core/planner   core/crawler   core/critic
+        (outline)     (fetch + PDF)  (gap analysis)
+              │             │             │
+              ▼             ▼             ▼
+        core/synth    core/chunker    (recursive
+        (writing)     core/embeddings  re-search)
+                      core/retriever
+```
+
+| Module | Role |
+|---|---|
+| `core/loop.py` | Research state machine — coordinates the full investigation lifecycle |
+| `core/planner.py` | Generates structured research outlines with section goals |
+| `core/crawler.py` | Browser-mimicking fetcher with academic whitelisting and PDF parsing |
+| `core/chunker.py` | Splits retrieved documents into overlapping chunks for embedding |
+| `core/embeddings.py` | Vector generation via FastEmbed with cross-encoder reranking |
+| `core/index.py` | ChromaDB vector store management |
+| `core/retriever.py` | Semantic search across the indexed corpus |
+| `core/synth.py` | Section-by-section synthesis with citation tracking |
+| `core/critic.py` | Gap detection and recursive patching — triggers re-search when sections are thin |
+| `core/llm.py` | Ollama client with context limits and safety clipping |
+
+---
+
+## Key Design Decisions
+
+**Agentic Graph, Not Linear Loop** — ResearchState tracks sections, sources, and citations as a mutable graph. The agent can revisit any section, branch into sub-queries, or escalate search strategy when gaps are detected.
+
+**Hunter-Seeker Protocol** — The Critic doesn't just score output. It identifies specific missing evidence types (primary literature, benchmarks, counterarguments) and triggers targeted re-crawls with adjusted queries.
+
+**Epistemic Integrity** — Sources are whitelisted to academic/technical domains. Citations use stable IDs that persist across the full report. The LLM is context-pinned to use only retrieved evidence, not training data.
+
+**Zero Telemetry** — All telemetry is disabled at import time. No data leaves your machine. ChromaDB runs embedded, not as a server.
+
+---
+
+## Configuration
+
+Edit `core/config.py` to change:
+
+- `LLM_MODEL` — The reasoning model (default: `rnj-1:8b-cloud`)
+- `EMBEDDING_MODEL` — Embedding model (default: `nomic-embed-text`)
+- `CHUNK_SIZE` / `CHUNK_OVERLAP` — Document chunking parameters
+- `STORAGE_DIR` — Where the vector index and raw docs are stored
+
+---
+
+## Planned
+
+- Code-aware research with AST analysis
+- Project context ingestion for codebase investigations
+- Multi-agent parallel search strategies
+
+---
+
+*This system runs entirely locally. No data leaves your machine.*
